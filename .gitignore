@@ -1,26 +1,12 @@
-# Ветки отдельных работ дополняют этот список правилами своего стека; здесь —
-# только то, что мешает в любой из них.
-
-# Редакторы и ОС
-.idea/
-.vscode/
+node_modules
+dist
+dist-ssr
+*.local
+.env.local
 .DS_Store
 
-# Python
-__pycache__/
-*.py[codz]
-.venv/
-.mypy_cache/
-.ruff_cache/
-.pytest_cache/
-
-# Node
-node_modules/
-dist/
+# build artifacts
 *.tsbuildinfo
-
-# Локальные настройки, секреты и данные
-.config/
-data/
-.env
-logs/
+vite.config.js
+vite.config.d.ts
+/.env
