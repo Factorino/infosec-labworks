@@ -1,0 +1,40 @@
+# Overlay for the React client, which lives in its own repository next to this
+# one. Used only via `just up-web`, so the API stack still comes up on a
+# checkout where the frontend is missing.
+#
+# The build context points outside this repo (paths here are relative to this
+# file) and the Dockerfile is inline, so the frontend repo needs no changes of
+# its own. Set INFOSEC_FRONTEND_PATH if it sits somewhere else.
+
+services:
+  infosec-web:
+    build:
+      context: ${INFOSEC_FRONTEND_PATH:-../../infosec-labworks-frontend}
+      dockerfile_inline: |
+        # syntax=docker/dockerfile:1.7-labs
+        FROM node:22-alpine AS build
+        WORKDIR /app
+        COPY package.json package-lock.json ./
+        RUN npm ci
+        # --exclude keeps the host's node_modules out; the frontend repo has no
+        # .dockerignore and this way it does not need one.
+        COPY --exclude=node_modules --exclude=dist . .
+        # Matches .env.example: the client calls /api and nginx forwards it, so
+        # the browser never leaves its origin and CORS stays out of the picture.
+        ENV VITE_API_URL=/api
+        RUN npm run build
+
+        FROM nginx:alpine
+        COPY --from=build /app/dist /usr/share/nginx/html
+    restart: unless-stopped
+    depends_on:
+      infosec-api:
+        condition: service_healthy
+    volumes:
+      # Mounted rather than baked in: it belongs to this repo, and the build
+      # context is the frontend's directory.
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${INFOSEC_WEB_PORT:-3000}:80"
+    networks:
+      - infosec-nw

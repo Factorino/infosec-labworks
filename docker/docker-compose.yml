@@ -1,0 +1,49 @@
+name: infosec
+
+services:
+  infosec-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      # There is no terminal in here, so INFOSEC_DB_PASSPHRASE has to come from
+      # this file — without it the container exits with "Passphrase is required".
+      - path: ../.config/.env
+        required: false
+    environment:
+      CONFIG_PATH: /app/.config/configs.toml
+      SECRETS_PATH: /app/.config/secrets.toml
+      ENV_PATH: /app/.config/.env
+      # The app always listens on 0.0.0.0:8000 inside; INFOSEC_API_PORT only
+      # moves the host side of the mapping below.
+      INFOSEC_API_HOST: 0.0.0.0
+      INFOSEC_API_PORT: 8000
+      INFOSEC_VAULT_PATH: /app/data/app_db.sqlite.enc
+      INFOSEC_RUNTIME_DIR: /app/data/.runtime
+    volumes:
+      - ../.config:/app/.config:ro
+      # Only the encrypted file needs to survive `down`; the decrypted copy is
+      # made under .runtime and shredded on shutdown. `just clear` drops both.
+      - infosec-data:/app/data
+    ports:
+      - "${INFOSEC_API_PORT:-8000}:8000"
+    networks:
+      - infosec-nw
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  infosec-nw:
+    name: infosec-nw
+
+volumes:
+  infosec-data:

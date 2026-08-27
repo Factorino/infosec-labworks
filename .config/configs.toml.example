@@ -1,0 +1,108 @@
+# ============================================================================
+#  configs.toml.example
+#  Configuration template. Copy to configs.toml and adjust to your setup:
+#      cp .config/configs.toml.example .config/configs.toml
+#
+#  Resolution order (first match wins), see main/config/config.py:
+#      1. process environment / .config/.env  (only the keys listed below as
+#         "env: ..." — they are declared as validation_alias on the fields)
+#      2. .config/secrets.toml                (overridden via SECRETS_PATH)
+#      3. .config/configs.toml                (overridden via CONFIG_PATH)
+#      4. the defaults declared on the config models
+#
+#  The .env path is overridden via ENV_PATH (defaults to ./.config/.env).
+#  Unknown keys are rejected (extra = "forbid"), so a typo fails at startup
+#  instead of being silently ignored.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# HTTP API (uvicorn / FastAPI)
+# ---------------------------------------------------------------------------
+[api]
+host = "127.0.0.1"  # Use "0.0.0.0" to listen on all interfaces (env: INFOSEC_API_HOST)
+port = 8000  # env: INFOSEC_API_PORT
+# IMPORTANT: the in-memory session_provider / rate_limiter /
+# reset_token_provider keep state inside the process. With workers > 1 each
+# worker has its OWN isolated state — sessions and rate limits will not work.
+# Keep this at 1 for the lab.
+workers = 1
+debug = false  # Enables uvicorn --reload (env: INFOSEC_API_DEBUG)
+environment = "development"  # development | production | testing (env: INFOSEC_ENVIRONMENT)
+
+# ---------------------------------------------------------------------------
+# CORS
+# ---------------------------------------------------------------------------
+# Do not combine allow_origins = ["*"] with allow_credentials = true —
+# browsers reject that combination. List the actual frontend origins instead.
+[api.cors]
+allow_origins = ["http://localhost:3000"]
+allow_credentials = false
+allow_methods = ["*"]
+allow_headers = ["*"]
+max_age = 600
+
+# ---------------------------------------------------------------------------
+# Rate limiting on /auth/login
+# ---------------------------------------------------------------------------
+# Sliding window: attempts within the last window_seconds are counted.
+# Exceeding max_attempts_by_username OR max_attempts_by_ip returns 429.
+[auth.rate_limiter]
+window_seconds = 60
+max_attempts_by_username = 3  # Spec: 3 wrong passwords → blocked
+max_attempts_by_ip = 10
+
+# ---------------------------------------------------------------------------
+# Sessions
+# ---------------------------------------------------------------------------
+# A session expires on idle timeout (last activity) OR on absolute timeout.
+[auth.session_provider]
+idle_ttl_seconds = 900  # 15 minutes
+absolute_ttl_seconds = 86400  # 24 hours
+
+# ---------------------------------------------------------------------------
+# Password-reset tokens (issued on first login / when the password expires)
+# ---------------------------------------------------------------------------
+[auth.reset_token_provider]
+ttl_seconds = 900  # 15 minutes
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+# SQLite only — a non-sqlite driver is rejected at startup by
+# DatabaseConfig._validate_driver.
+#
+# There is no db_path here on purpose: the only database the app opens is
+# the decrypted working copy, whose location is owned by [vault] below.
+[database]
+driver = "sqlite+aiosqlite"  # env: INFOSEC_DB_DRIVER
+alembic_ini_path = "alembic.ini"  # used when creating a brand-new store
+
+# ---------------------------------------------------------------------------
+# Encrypted account store (spec items 11-12, 16)
+# ---------------------------------------------------------------------------
+# vault_path is the only file that persists between runs: DES/OFB ciphertext
+# keyed by the passphrase (variant 20). On startup it is decrypted into
+# runtime_dir and on shutdown re-encrypted, after which the decrypted copy is
+# overwritten shred_passes times and removed.
+#
+# vault_path MUST NOT live inside runtime_dir — locking wipes that directory.
+# passphrase_env names the variable the passphrase is read from when the API is
+# started non-interactively (`infosec api start` sets it on the child process);
+# never put the passphrase itself into a tracked file.
+[vault]
+vault_path = "data/app_db.sqlite.enc"  # env: INFOSEC_VAULT_PATH
+runtime_dir = "data/.runtime"  # env: INFOSEC_RUNTIME_DIR
+runtime_db_name = "app_db.sqlite"  # bare file name, lives inside runtime_dir
+state_file_name = "vault.state.json"  # tracks which pid holds the decrypted copy
+shred_passes = 1  # 1..8 overwrite passes before unlinking decrypted data
+
+# ---------------------------------------------------------------------------
+# CLI supervision (`infosec api …`)
+# ---------------------------------------------------------------------------
+# The pid and log files are created inside vault.runtime_dir, so the runtime
+# location stays owned by a single setting.
+[cli]
+pid_file_name = "api.pid"
+log_file_name = "api.log"
+stop_timeout_seconds = 10  # SIGTERM grace period before escalating to SIGKILL
+log_tail_lines = 50  # default `infosec api logs` tail size
