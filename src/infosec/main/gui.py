@@ -1,5 +1,3 @@
-"""Точка входа приложения: ``infosec-hash`` или ``python -m infosec.main.gui``."""
-
 import sys
 
 from infosec.gui.app import run

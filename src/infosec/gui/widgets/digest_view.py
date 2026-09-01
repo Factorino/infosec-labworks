@@ -1,82 +1,88 @@
-"""Панель с одним хэш-кодом: обе записи и кнопка копирования."""
+from typing import ClassVar, Final, override
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontMetrics, QGuiApplication, QTextOption
-from PySide6.QtWidgets import (
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QPlainTextEdit,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication, QMouseEvent, QTextOption
+from PySide6.QtWidgets import QGroupBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 from infosec.gui.style import monospace_font
 
 
-#: Сколько строк моноширинного текста показывать: 512-битный хэш в узком окне
-#: переносится, и обрезать его не хочется.
-_VISIBLE_LINES = 2
+_PLACEHOLDER: Final[str] = "не вычислен"
+
+
+class _CopyableValue(QPlainTextEdit):
+    clicked: ClassVar[Signal] = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setFont(monospace_font())
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.document().documentLayout().documentSizeChanged.connect(self._fit_height)
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        metrics = QFontMetrics(self.font())
+        lines: int = max(1, int(self.document().size().height()))
+        margin: int = int(self.document().documentMargin())
+        self.setFixedHeight(lines * metrics.lineSpacing() + 2 * margin + 2 * self.frameWidth())
+
+    @override
+    def mouseReleaseEvent(self, e: QMouseEvent) -> None:
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
 
 
 class DigestView(QGroupBox):
-    """Показывает хэш в инструментальной записи и в записи стандарта."""
+    copied: ClassVar[Signal] = Signal(str)
 
     def __init__(self, digest_size: int, parent: QWidget | None = None) -> None:
-        super().__init__(f"Хэш-код {digest_size * 8} бит (streebog{digest_size * 8})", parent)
-        self._digest_size = digest_size
+        super().__init__(f"streebog{digest_size * 8}", parent)
+        self._digest_size: int = digest_size
+        self._digest: bytes | None = None
+        self._standard: bool = False
 
-        self._value = QPlainTextEdit()
-        self._value.setReadOnly(True)
-        self._value.setFont(monospace_font())
-        self._value.setPlaceholderText("не вычислен")
-        self._value.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self._value.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
-        self._value.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        line_height = QFontMetrics(self._value.font()).lineSpacing()
-        self._value.setFixedHeight(line_height * _VISIBLE_LINES + 12)
-
-        self._copy = QPushButton("Копировать")
-        self._copy.setEnabled(False)
-        self._copy.clicked.connect(self._copy_to_clipboard)
-
-        self._standard = QLabel()
-        self._standard.setFont(monospace_font(-1))
-        self._standard.setWordWrap(True)
-        self._standard.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._standard.setStyleSheet("color: palette(mid);")
-
-        buttons = QVBoxLayout()
-        buttons.addWidget(self._copy)
-        buttons.addStretch(1)
-
-        row = QHBoxLayout()
-        row.addWidget(self._value, 1)
-        row.addLayout(buttons)
+        self._value: _CopyableValue = _CopyableValue()
+        self._value.clicked.connect(self._copy_to_clipboard)
 
         layout = QVBoxLayout(self)
-        layout.addLayout(row)
-        layout.addWidget(self._standard)
+        layout.setContentsMargins(8, 4, 8, 6)
+        layout.addWidget(self._value)
+        self._refresh()
 
     @property
     def digest_size(self) -> int:
         return self._digest_size
 
     def set_digest(self, digest: bytes | None) -> None:
-        if digest is None:
-            self._value.clear()
-            self._standard.clear()
-            self._copy.setEnabled(False)
-            return
-        self._value.setPlainText(digest.hex())
-        self._standard.setText(f"в записи стандарта: {digest[::-1].hex()}")
-        self._copy.setEnabled(True)
+        self._digest = digest
+        self._refresh()
 
-    def digest_text(self) -> str:
-        return self._value.toPlainText()
+    def set_standard_notation(self, standard: bool) -> None:
+        self._standard = standard
+        self._refresh()
+
+    def _text(self) -> str:
+        if self._digest is None:
+            return _PLACEHOLDER
+        return self._digest[::-1].hex() if self._standard else self._digest.hex()
+
+    def _refresh(self) -> None:
+        empty: bool = self._digest is None
+        font: QFont = self._value.font()
+        font.setItalic(empty)
+        self._value.setFont(font)
+        self._value.setPlainText(self._text())
+        self._value.setToolTip("" if empty else "нажмите, чтобы скопировать")
 
     def _copy_to_clipboard(self) -> None:
-        clipboard = QGuiApplication.clipboard()
-        if clipboard is not None:
-            clipboard.setText(self.digest_text())
+        if self._digest is None:
+            return
+        QGuiApplication.clipboard().setText(self._text())
+        self.copied.emit(f"Хэш streebog{self._digest_size * 8} скопирован в буфер обмена")

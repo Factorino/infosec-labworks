@@ -1,19 +1,12 @@
-"""Формат файла с сохранённым результатом хэширования.
-
-Строки данных повторяют привычный вид ``sha256sum``: хэш, пробел, звёздочка
-и имя файла — плюс имя алгоритма в конце, потому что в одном файле лежат
-результаты сразу для двух длин хэша.
-"""
-
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 import re
-from typing import Final
+from typing import Any, Final
 
 
-#: Расширение, которое предлагается при сохранении результата.
+# Расширение, которое программа предлагает при сохранении результата.
 CHECKSUM_SUFFIX: Final[str] = ".streebog"
 
 _RECORD: Final[re.Pattern[str]] = re.compile(
@@ -49,10 +42,15 @@ def render_checksums(
     *,
     created_at: datetime | None = None,
 ) -> str:
-    """Собирает текст файла результата: шапка с комментариями и строки хэшей."""
-    stamp = (created_at or datetime.now(UTC).astimezone()).strftime("%Y-%m-%d %H:%M:%S")
-    lines = [
-        "# ГОСТ Р 34.11-2012 (Стрибог) — infosec-hash",
+    """Собирает текст файла результата: шапку с комментариями и строки хэшей.
+
+    Строки записаны в привычном виде утилиты sha256sum — хэш, пробел,
+    звёздочка и имя файла. В конце дописано имя алгоритма, потому что
+    в одном файле лежат результаты сразу для двух длин хэша.
+    """
+    stamp: str = (created_at or datetime.now(UTC).astimezone()).strftime("%Y-%m-%d %H:%M:%S")
+    lines: list[str] = [
+        "# ГОСТ Р 34.11-2012 (Стрибог) — infosec",
         f"# файл:   {source.name}",
         f"# размер: {size_in_bytes} байт",
         f"# создан: {stamp}",
@@ -64,16 +62,16 @@ def render_checksums(
 
 
 def parse_checksums(text: str) -> tuple[ChecksumRecord, ...]:
-    """Читает файл результата обратно; комментарии и пустые строки пропускаются."""
+    """Читает файл результата обратно, пропуская комментарии и пустые строки."""
     records: list[ChecksumRecord] = []
     for number, raw in enumerate(text.splitlines(), start=1):
-        line = raw.strip()
+        line: str = raw.strip()
         if not line or line.startswith("#"):
             continue
-        match = _RECORD.match(line)
+        match: re.Match[str] | None = _RECORD.match(line)
         if match is None:
             raise ChecksumFormatError(number, line)
-        digest = match["digest"].lower()
+        digest: str | Any = match["digest"].lower()
         records.append(
             ChecksumRecord(
                 digest_size=len(digest) // 2,
@@ -87,7 +85,7 @@ def parse_checksums(text: str) -> tuple[ChecksumRecord, ...]:
 
 
 def compare(records: Sequence[ChecksumRecord], digests: Mapping[int, bytes]) -> dict[str, bool]:
-    """Сопоставляет записи из файла с посчитанными хэшами."""
+    """Сопоставляет записи из файла с только что посчитанными хэшами."""
     return {
         record.algorithm: record.digest == digests[record.digest_size].hex()
         for record in records

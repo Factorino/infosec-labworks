@@ -1,10 +1,3 @@
-"""Реализация хэш-функции ГОСТ Р 34.11-2012 («Стрибог»).
-
-Пакет не зависит от интерфейса: здесь только стандарт и его контрольные
-примеры. Точка входа для обычного использования — :class:`Streebog`
-и функции :func:`hash_bytes` / :func:`hash_file`.
-"""
-
 from infosec.hashing.constants import BLOCK_SIZE, IV_256, IV_512
 from infosec.hashing.digest import (
     DIGEST_SIZES,

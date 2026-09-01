@@ -1,24 +1,21 @@
-"""Форматирование значений для показа в интерфейсе и для выгрузки в отчёт."""
+from typing import Final
 
 from infosec.hashing.trace import RoundTrace
 
 
-#: Сколько байтов вектора печатается в одной строке — как в примерах стандарта.
-BYTES_PER_LINE = 16
+BYTES_PER_LINE: Final[int] = 16
 
-_UNITS = ("Б", "КиБ", "МиБ", "ГиБ", "ТиБ")
+_UNITS: Final[tuple[str, ...]] = ("Б", "КиБ", "МиБ", "ГиБ", "ТиБ")
 
 
 def format_hex_block(value: bytes, bytes_per_line: int = BYTES_PER_LINE) -> str:
-    """Разбивает шестнадцатеричную запись на строки по 16 байт."""
-    text = value.hex()
-    step = bytes_per_line * 2
+    text: str = value.hex()
+    step: int = bytes_per_line * 2
     return "\n".join(text[start : start + step] for start in range(0, len(text), step))
 
 
 def format_size(size_in_bytes: int) -> str:
-    """«24 576 байт (24,0 КиБ)» — точное число плюс привычная единица."""
-    exact = f"{size_in_bytes:,}".replace(",", " ")
+    exact: str = f"{size_in_bytes:,}".replace(",", " ")
     if size_in_bytes < 1024:
         return f"{exact} байт"
     value = float(size_in_bytes)
@@ -26,7 +23,7 @@ def format_size(size_in_bytes: int) -> str:
     while value >= 1024 and unit_index < len(_UNITS) - 1:
         value /= 1024
         unit_index += 1
-    human = f"{value:.1f}".replace(".", ",")
+    human: str = f"{value:.1f}".replace(".", ",")
     return f"{exact} байт ({human} {_UNITS[unit_index]})"
 
 
@@ -39,18 +36,17 @@ def format_duration(seconds: float) -> str:
 def format_speed(size_in_bytes: int, seconds: float) -> str:
     if seconds <= 0:
         return "—"
-    per_second = size_in_bytes / seconds / 1024
+    per_second: float = size_in_bytes / seconds / 1024
     return f"{per_second:.0f} КиБ/с"
 
 
 def format_trace(trace: RoundTrace) -> str:
-    """Собирает протокол одного цикла в текст, пригодный для вставки в отчёт."""
-    padding = (
+    padding: str = (
         "блок дополнен до 512 бит по шагу 3.1"
         if trace.padded
         else "взяты первые 512 бит сообщения"
     )
-    lines = [
+    lines: list[str] = [
         "Расчёт данных по одному циклу алгоритма ГОСТ Р 34.11-2012 («Стрибог»)",
         "",
         f"Длина хэш-кода: {trace.digest_size * 8} бит",

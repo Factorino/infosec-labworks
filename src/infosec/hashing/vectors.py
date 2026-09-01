@@ -1,11 +1,3 @@
-"""Контрольные примеры и самопроверка реализации.
-
-Эталонные значения хранятся в записи стандарта (как они напечатаны в
-разделе 10 RFC 6986). Общедоступные инструменты — openssl с gost-engine,
-онлайн-калькуляторы, библиотеки pygost и gostcrypto — печатают то же самое
-число с другого конца, поэтому у каждого примера есть обе формы записи.
-"""
-
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Final
@@ -19,22 +11,23 @@ class TestVector:
     description: str
     message: bytes
     source: str
-    #: Длина хэша в байтах -> эталонный хэш в записи стандарта.
+    # Длина хэша в байтах -> эталонный хэш в записи стандарта.
     expected: Mapping[int, str]
 
     def standard_hex(self, digest_size: int) -> str:
         return self.expected[digest_size]
 
     def tool_hex(self, digest_size: int) -> str:
-        """Тот же эталон в порядке байтов, который выдают сторонние программы."""
+        """Возвращает тот же эталон, но в порядке байтов сторонних программ."""
         return bytes.fromhex(self.expected[digest_size])[::-1].hex()
 
 
-#: Сообщение M1 из раздела 10.1 RFC 6986 — 63 байта ASCII-цифр.
+# Сообщение M1 из раздела 10.1 стандарта — 63 байта ASCII-цифр.
 _M1: Final[bytes] = b"012345678901234567890123456789012345678901234567890123456789012"
 
-#: Сообщение M2 из раздела 10.2 — 72 байта текста в кодировке CP1251.
-#: «Се ветри, Стрибожи внуци, веютъ с моря стрелами на храбрыя плъкы Игоревы».
+# Сообщение M2 из раздела 10.2 — 72 байта текста в кодировке CP1251:
+# «Се ветри, Стрибожи внуци, веютъ с моря стрелами на храбрыя плъкы Игоревы».
+# В стандарте оно напечатано как вектор, поэтому байты разворачиваются.
 _M2: Final[bytes] = bytes.fromhex(
     "fbe2e5f0eee3c820fbeafaebef20fffbf0e1e0f0f520e0ed20e8ece0ebe5f0f2"
     "f120fff0eeec20f120faf2fee5e2202ce8f6f3ede220e8e6eee1e8f0f2d1202c"
@@ -103,8 +96,8 @@ def run_self_check(
     vectors: Iterable[TestVector] = TEST_VECTORS,
     digest_sizes: Iterable[int] = DIGEST_SIZES,
 ) -> tuple[CheckResult, ...]:
-    """Считает хэши контрольных примеров и сравнивает с эталонами."""
-    sizes = tuple(digest_sizes)
+    """Считает хэши контрольных примеров и сравнивает их с эталонами."""
+    sizes: tuple[int, ...] = tuple(digest_sizes)
     return tuple(
         CheckResult(
             vector=vector,

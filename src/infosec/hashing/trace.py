@@ -1,12 +1,3 @@
-"""Пошаговый разбор одного цикла сжатия g_N — материал для отчёта.
-
-Раскладка повторяет пример из раздела 10.1 RFC 6986, поэтому значения можно
-сверять со стандартом строка за строкой. Здесь намеренно вызываются
-«учебные» :func:`~infosec.hashing.primitives.substitute`, ``permute`` и
-``linear`` по отдельности: быстрый :func:`~infosec.hashing.primitives.lps`
-промежуточных состояний не оставляет.
-"""
-
 from dataclasses import dataclass
 
 from infosec.hashing.constants import BLOCK_SIZE, ITERATION_CONSTANTS, ZERO_512
@@ -41,11 +32,16 @@ class RoundTrace:
 
 
 def _lps_steps(state: bytes, prefix: str, comment: str) -> tuple[list[TraceStep], bytes]:
-    """Расписывает LPS(state) на три шага и возвращает результат."""
-    after_s = substitute(state)
-    after_p = permute(after_s)
-    after_l = linear(after_p)
-    steps = [
+    """Расписывает LPS(state) на три отдельных шага и возвращает результат.
+
+    Намеренно вызываются медленные substitute, permute и linear: быстрый
+    lps считает всё сразу и промежуточных состояний не оставляет, а для
+    разбора нужны как раз они.
+    """
+    after_s: bytes = substitute(state)
+    after_p: bytes = permute(after_s)
+    after_l: bytes = linear(after_p)
+    steps: list[TraceStep] = [
         TraceStep(f"S{prefix}", "после подстановки Pi (преобразование S)", after_s),
         TraceStep(f"PS{prefix}", "после перестановки байтов Tau (преобразование P)", after_p),
         TraceStep(f"LPS{prefix}", comment, after_l),
@@ -54,7 +50,7 @@ def _lps_steps(state: bytes, prefix: str, comment: str) -> tuple[list[TraceStep]
 
 
 def _initial_section(state: bytes, block: bytes, padded: bool) -> TraceSection:
-    note = "дополненный блок 0^(511-|M|)||1||M" if padded else "первые 512 бит сообщения"
+    note: str = "дополненный блок 0^(511-|M|)||1||M" if padded else "первые 512 бит сообщения"
     return TraceSection(
         "Исходные данные",
         (
@@ -67,25 +63,27 @@ def _initial_section(state: bytes, block: bytes, padded: bool) -> TraceSection:
 
 
 def _key_section(state: bytes) -> tuple[TraceSection, bytes]:
-    mixed = xor512(state, ZERO_512)
-    steps = [TraceStep("h (xor) N", "аргумент LPS при N = 0 совпадает с h", mixed)]
+    mixed: bytes = xor512(state, ZERO_512)
+    steps: list[TraceStep] = [
+        TraceStep("h (xor) N", "аргумент LPS при N = 0 совпадает с h", mixed)
+    ]
     lps_steps, key = _lps_steps(mixed, "(h (xor) N)", "ключ K = LPS(h (xor) N)")
     steps.extend(lps_steps)
     return TraceSection("Вычисление ключа K = LPS(h (xor) N)", tuple(steps)), key
 
 
 def _first_iteration_section(key: bytes, block: bytes) -> tuple[TraceSection, bytes, bytes]:
-    state = xor512(key, block)
-    steps = [
+    state: bytes = xor512(key, block)
+    steps: list[TraceStep] = [
         TraceStep("K[1]", "первый итерационный ключ, K[1] = K", key),
         TraceStep("X[K[1]](m)", "наложение ключа на блок сообщения", state),
     ]
     lps_steps, state = _lps_steps(state, "X[K[1]](m)", "LPSX[K[1]](m)")
     steps.extend(lps_steps)
 
-    mixed_key = xor512(key, ITERATION_CONSTANTS[0])
+    mixed_key: bytes = xor512(key, ITERATION_CONSTANTS[0])
     steps.append(TraceStep("K[1] (xor) C[1]", "подмешивание итерационной константы", mixed_key))
-    next_key = linear(permute(substitute(mixed_key)))
+    next_key: bytes = linear(permute(substitute(mixed_key)))
     steps.append(TraceStep("K[2]", "K[2] = LPS(K[1] (xor) C[1])", next_key))
 
     state = xor512(state, next_key)
@@ -114,12 +112,16 @@ def trace_first_block(
     digest_size: int = 64,
     source: str = "строка",
 ) -> RoundTrace:
-    """Прогоняет первый блок сообщения через g_N, сохраняя все промежуточные значения."""
-    padded = len(data) < BLOCK_SIZE
-    block = pad_block(data) if padded else block_to_vector(data[:BLOCK_SIZE])
-    state = initial_value(digest_size)
+    """Прогоняет первый блок сообщения через g_N, запоминая все промежуточные значения.
 
-    initial = _initial_section(state, block, padded=padded)
+    Порядок и подписи шагов повторяют пример из раздела 10.1 стандарта,
+    поэтому полученный протокол можно сверять с ним строка за строкой.
+    """
+    padded: bool = len(data) < BLOCK_SIZE
+    block: bytes = pad_block(data) if padded else block_to_vector(data[:BLOCK_SIZE])
+    state: bytes = initial_value(digest_size)
+
+    initial: TraceSection = _initial_section(state, block, padded=padded)
     key_section, key = _key_section(state)
     first, encrypted, round_key = _first_iteration_section(key, block)
     rest, encrypted = _remaining_iterations_section(encrypted, round_key)

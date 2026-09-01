@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.scripts]
-infosec-hash = "infosec.main.gui:main"
+infosec = "infosec.main.gui:main"
 
 [dependency-groups]
 dev = [

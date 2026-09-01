@@ -6,7 +6,7 @@ dev-env:
 
 # Открывает окно; можно сразу передать файл: `just run samples/gradient.png`.
 run *ARGS:
-    uv run infosec-hash {{ARGS}}
+    uv run infosec {{ARGS}}
 
 test:
     uv run pytest

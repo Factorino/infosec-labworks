@@ -1,9 +1,7 @@
-"""Фоновое вычисление хэша: длинный файл не должен подвешивать окно."""
-
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 import time
-from typing import override
+from typing import ClassVar, override
 
 from PySide6.QtCore import QThread, Signal
 
@@ -11,29 +9,23 @@ from infosec.hashing.digest import HashingCancelledError, hash_file
 
 
 class HashWorker(QThread):
-    """Читает файл в отдельном потоке и сообщает о ходе работы сигналами."""
-
-    #: Сколько байтов файла уже обработано.
-    progressed = Signal(int)
-    #: Отображение «длина хэша в байтах -> хэш» и затраченное время в секундах.
-    completed = Signal(object, float)
-    #: Текст ошибки, если файл не удалось прочитать.
-    failed = Signal(str)
-    #: Вычисление прервано пользователем.
-    cancelled = Signal()
+    progressed: ClassVar[Signal] = Signal(int)
+    completed: ClassVar[Signal] = Signal(object, float)
+    failed: ClassVar[Signal] = Signal(str)
+    cancelled: ClassVar[Signal] = Signal()
 
     def __init__(self, path: Path, digest_sizes: Sequence[int]) -> None:
         super().__init__()
-        self._path = path
-        self._digest_sizes = tuple(digest_sizes)
-        self._cancelled = False
+        self._path: Path = path
+        self._digest_sizes: tuple[int, ...] = tuple(digest_sizes)
+        self._cancelled: bool = False
 
     def cancel(self) -> None:
         self._cancelled = True
 
     @override
     def run(self) -> None:
-        started = time.perf_counter()
+        started: float = time.perf_counter()
         try:
             digests: Mapping[int, bytes] = hash_file(
                 self._path,
