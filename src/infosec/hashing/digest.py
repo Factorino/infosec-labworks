@@ -1,6 +1,4 @@
-from collections.abc import Callable, Iterable, Mapping
 from copy import copy
-from pathlib import Path
 from typing import Final, Self
 
 from infosec.hashing.constants import BLOCK_SIZE, IV_256, IV_512, ZERO_512
@@ -14,10 +12,6 @@ DIGEST_SIZES: Final[tuple[int, ...]] = (32, 64)
 # На сколько растёт счётчик N после каждого полного блока — на 512 бит.
 _FULL_BLOCK_BITS: Final[bytes] = int_to_vector(BLOCK_SIZE * 8)
 
-# Размер порции при чтении файла. Кратен размеру блока, чтобы в буфере
-# не накапливался хвост.
-DEFAULT_CHUNK_SIZE: Final[int] = 1 << 16
-
 
 class UnsupportedDigestSizeError(ValueError):
     def __init__(self, digest_size: int) -> None:
@@ -25,11 +19,6 @@ class UnsupportedDigestSizeError(ValueError):
             f"длина хэш-кода {digest_size} не поддерживается: "
             f"допустимы {', '.join(str(size) for size in DIGEST_SIZES)} байт",
         )
-
-
-class HashingCancelledError(RuntimeError):
-    def __init__(self) -> None:
-        super().__init__("вычисление хэша прервано")
 
 
 def initial_value(digest_size: int) -> bytes:
@@ -148,37 +137,3 @@ def streebog256(data: bytes = b"") -> Streebog:
 
 def streebog512(data: bytes = b"") -> Streebog:
     return Streebog(data, digest_size=64)
-
-
-def hash_bytes(data: bytes, digest_sizes: Iterable[int] = DIGEST_SIZES) -> dict[int, bytes]:
-    return {size: Streebog(data, digest_size=size).digest() for size in digest_sizes}
-
-
-def hash_file(
-    path: Path,
-    digest_sizes: Iterable[int] = DIGEST_SIZES,
-    *,
-    chunk_size: int = DEFAULT_CHUNK_SIZE,
-    on_progress: Callable[[int], None] | None = None,
-    is_cancelled: Callable[[], bool] | None = None,
-) -> Mapping[int, bytes]:
-    """Хэширует файл по частям, не поднимая его целиком в память.
-
-    За один проход по файлу считаются сразу все запрошенные длины хэша.
-    Функция on_progress вызывается после каждой порции и получает общее
-    число прочитанных байт — по нему интерфейс двигает индикатор. Функция
-    is_cancelled опрашивается между порциями: если она вернёт истину,
-    вычисление прерывается исключением HashingCancelledError.
-    """
-    hashers: dict[int, Streebog] = {size: Streebog(digest_size=size) for size in digest_sizes}
-    processed = 0
-    with path.open("rb") as stream:
-        while chunk := stream.read(chunk_size):
-            if is_cancelled is not None and is_cancelled():
-                raise HashingCancelledError
-            for hasher in hashers.values():
-                hasher.update(chunk)
-            processed += len(chunk)
-            if on_progress is not None:
-                on_progress(processed)
-    return {size: hasher.digest() for size, hasher in hashers.items()}

@@ -8,7 +8,7 @@ from infosec.gui.widgets.about_page import APP_NAME, GROUP
 
 
 def run(argv: list[str] | None = None) -> int:
-    arguments = sys.argv if argv is None else argv
+    arguments: list[str] = sys.argv if argv is None else argv
     application = QApplication(arguments)
     application.setApplicationName(APP_NAME)
     application.setApplicationDisplayName(APP_NAME)
